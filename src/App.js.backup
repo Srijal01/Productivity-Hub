@@ -1,0 +1,320 @@
+import React, { useState, useEffect } from 'react';
+import './App.css';
+
+function App() {
+  const [activeTab, setActiveTab] = useState('tasks');
+  const [tasks, setTasks] = useState([]);
+  const [taskInput, setTaskInput] = useState('');
+  const [taskFilter, setTaskFilter] = useState('all');
+  const [taskSearch, setTaskSearch] = useState('');
+  const [taskCategory, setTaskCategory] = useState('personal');
+  const [notes, setNotes] = useState([]);
+  const [noteInput, setNoteInput] = useState('');
+  const [noteTitle, setNoteTitle] = useState('');
+  const [pomodoroTime, setPomodoroTime] = useState(25 * 60);
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [timerMode, setTimerMode] = useState('work'); // work, break
+  const [completedSessions, setCompletedSessions] = useState(0);
+
+  // Load data from localStorage
+  useEffect(() => {
+    const savedTasks = localStorage.getItem('tasks');
+    const savedNotes = localStorage.getItem('notes');
+    if (savedTasks) setTasks(JSON.parse(savedTasks));
+    if (savedNotes) setNotes(JSON.parse(savedNotes));
+  }, []);
+
+  // Save tasks to localStorage
+  useEffect(() => {
+    localStorage.setItem('tasks', JSON.stringify(tasks));
+  }, [tasks]);
+
+  // Save notes to localStorage
+  useEffect(() => {
+    localStorage.setItem('notes', JSON.stringify(notes));
+  }, [notes]);
+
+  // Pomodoro timer
+  useEffect(() => {
+    let interval = null;
+    if (isTimerRunning && pomodoroTime > 0) {
+      interval = setInterval(() => {
+        setPomodoroTime(time => time - 1);
+      }, 1000);
+    } else if (pomodoroTime === 0) {
+      setIsTimerRunning(false);
+      // Play notification sound (browser notification)
+      new Notification('Pomodoro Timer', {
+        body: timerMode === 'work' ? 'Time for a break!' : 'Back to work!',
+      });
+      // Switch mode
+      if (timerMode === 'work') {
+        setTimerMode('break');
+        setPomodoroTime(5 * 60);
+      } else {
+        setTimerMode('work');
+        setPomodoroTime(25 * 60);
+      }
+    }
+    return () => clearInterval(interval);
+  }, [isTimerRunning, pomodoroTime, timerMode]);
+
+  // Request notification permission
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }, []);
+
+  // Task functions
+  const addTask = () => {
+    if (taskInput.trim()) {
+      setTasks([...tasks, { 
+        id: Date.now(), 
+        text: taskInput, 
+        completed: false, 
+        priority: 'medium',
+        category: taskCategory,
+        createdAt: new Date().toISOString()
+      }]);
+      setTaskInput('');
+    }
+  };
+
+  const toggleTask = (id) => {
+    setTasks(tasks.map(task => 
+      task.id === id ? { ...task, completed: !task.completed } : task
+    ));
+  };
+
+  const deleteTask = (id) => {
+    setTasks(tasks.filter(task => task.id !== id));
+  };
+
+  const setPriority = (id, priority) => {
+    setTasks(tasks.map(task => 
+      task.id === id ? { ...task, priority } : task
+    ));
+  };
+
+  // Note functions
+  const addNote = () => {
+    if (noteInput.trim()) {
+      setNotes([...notes, { 
+        id: Date.now(), 
+        title: noteTitle || 'Untitled Note',
+        text: noteInput, 
+        timestamp: new Date().toLocaleString() 
+      }]);
+      setNoteInput('');
+      setNoteTitle('');
+    }
+  };
+
+  const deleteNote = (id) => {
+    setNotes(notes.filter(note => note.id !== id));
+  };
+
+  // Timer functions
+  const toggleTimer = () => {
+    setIsTimerRunning(!isTimerRunning);
+  };
+
+  const resetTimer = () => {
+    setIsTimerRunning(false);
+    setPomodoroTime(timerMode === 'work' ? 25 * 60 : 5 * 60);
+  };
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Timer session tracking
+  useEffect(() => {
+    if (pomodoroTime === 0 && timerMode === 'work') {
+      setCompletedSessions(prev => prev + 1);
+    }
+  }, [pomodoroTime, timerMode]);
+
+  // Get filtered tasks
+  const filteredTasks = tasks.filter(task => {
+    const matchesFilter = 
+      taskFilter === 'all' ? true :
+      taskFilter === 'active' ? !task.completed :
+      taskFilter === 'completed' ? task.completed : true;
+    
+    const matchesSearch = task.text.toLowerCase().includes(taskSearch.toLowerCase());
+    
+    return matchesFilter && matchesSearch;
+  });
+
+  // Get statistics
+  const completedTasks = tasks.filter(t => t.completed).length;
+  const totalTasks = tasks.length;
+  const tasksByCategory = {
+    personal: tasks.filter(t => t.category === 'personal').length,
+    work: tasks.filter(t => t.category === 'work').length,
+    shopping: tasks.filter(t => t.category === 'shopping').length,
+    other: tasks.filter(t => t.category === 'other').length,
+  };
+
+  return (
+    <div className="App">
+      <header className="app-header">
+        <h1>📋 Productivity Hub</h1>
+        <div className="stats">
+          <span>✅ {completedTasks}/{totalTasks} Tasks</span>
+          <span>📝 {notes.length} Notes</span>
+        </div>
+      </header>
+
+      <nav className="tabs">
+        <button 
+          className={`tab ${activeTab === 'tasks' ? 'active' : ''}`}
+          onClick={() => setActiveTab('tasks')}
+        >
+          ✓ Tasks
+        </button>
+        <button 
+          className={`tab ${activeTab === 'pomodoro' ? 'active' : ''}`}
+          onClick={() => setActiveTab('pomodoro')}
+        >
+          ⏱️ Pomodoro
+        </button>
+        <button 
+          className={`tab ${activeTab === 'notes' ? 'active' : ''}`}
+          onClick={() => setActiveTab('notes')}
+        >
+          📝 Notes
+        </button>
+      </nav>
+
+      <main className="content">
+        {/* Tasks Tab */}
+        {activeTab === 'tasks' && (
+          <div className="section">
+            <div className="input-group">
+              <input
+                type="text"
+                value={taskInput}
+                onChange={(e) => setTaskInput(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && addTask()}
+                placeholder="Add a new task..."
+                className="task-input"
+              />
+              <button onClick={addTask} className="btn btn-primary">Add Task</button>
+            </div>
+
+            <div className="task-list">
+              {tasks.length === 0 ? (
+                <div className="empty-state">
+                  <p>🎯 No tasks yet. Add one to get started!</p>
+                </div>
+              ) : (
+                tasks.map(task => (
+                  <div key={task.id} className={`task-item ${task.completed ? 'completed' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={task.completed}
+                      onChange={() => toggleTask(task.id)}
+                      className="task-checkbox"
+                    />
+                    <span className="task-text">{task.text}</span>
+                    <div className="task-actions">
+                      <select
+                        value={task.priority}
+                        onChange={(e) => setPriority(task.id, e.target.value)}
+                        className={`priority-select priority-${task.priority}`}
+                      >
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                      </select>
+                      <button onClick={() => deleteTask(task.id)} className="btn-delete">🗑️</button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {totalTasks > 0 && (
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${(completedTasks / totalTasks) * 100}%` }}></div>
+                <span className="progress-text">{Math.round((completedTasks / totalTasks) * 100)}% Complete</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Pomodoro Tab */}
+        {activeTab === 'pomodoro' && (
+          <div className="section pomodoro-section">
+            <div className="timer-container">
+              <div className={`timer-mode ${timerMode}`}>
+                {timerMode === 'work' ? '💼 Work Time' : '☕ Break Time'}
+              </div>
+              <div className="timer-display">
+                {formatTime(pomodoroTime)}
+              </div>
+              <div className="timer-controls">
+                <button onClick={toggleTimer} className="btn btn-large">
+                  {isTimerRunning ? '⏸️ Pause' : '▶️ Start'}
+                </button>
+                <button onClick={resetTimer} className="btn btn-secondary">🔄 Reset</button>
+              </div>
+              <div className="timer-presets">
+                <button onClick={() => { setPomodoroTime(25 * 60); setTimerMode('work'); setIsTimerRunning(false); }} className="btn-preset">
+                  25 min
+                </button>
+                <button onClick={() => { setPomodoroTime(15 * 60); setTimerMode('work'); setIsTimerRunning(false); }} className="btn-preset">
+                  15 min
+                </button>
+                <button onClick={() => { setPomodoroTime(5 * 60); setTimerMode('break'); setIsTimerRunning(false); }} className="btn-preset">
+                  5 min
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Notes Tab */}
+        {activeTab === 'notes' && (
+          <div className="section">
+            <div className="input-group">
+              <textarea
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Write a quick note..."
+                className="note-input"
+                rows="4"
+              />
+              <button onClick={addNote} className="btn btn-primary">Add Note</button>
+            </div>
+
+            <div className="notes-grid">
+              {notes.length === 0 ? (
+                <div className="empty-state">
+                  <p>📝 No notes yet. Create one to remember important things!</p>
+                </div>
+              ) : (
+                notes.map(note => (
+                  <div key={note.id} className="note-card">
+                    <div className="note-header">
+                      <span className="note-time">{note.timestamp}</span>
+                      <button onClick={() => deleteNote(note.id)} className="btn-delete">🗑️</button>
+                    </div>
+                    <p className="note-text">{note.text}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
